@@ -16,7 +16,7 @@ const definitions = [
         // Bề mặt gây ra lời gọi. `rag_index` là worker cắt đoạn + embedding tài liệu.
         agent: {
           bsonType: "string",
-          enum: ["codey", "lecter", "lecter_workspace", "rag", "rag_index", "suggest", "dashboard"],
+          enum: ["codey", "lecter", "lecter_workspace", "tutor", "rag", "rag_index", "suggest", "dashboard"],
         },
         // `null` với sự kiện không phải lời gọi model: chặn hạn mức, run agent hỏng.
         model: { bsonType: ["string", "null"], maxLength: 100 },

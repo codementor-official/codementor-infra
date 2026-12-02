@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck (chỉ lỗi thật)
+        run: find . -name '*.sh' -not -path './node_modules/*' -print0 | xargs -0 shellcheck --severity=error
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose files
+        run: |
+          for f in docker/docker-compose.dev.yml database/docker-compose.yml; do
+            # biến .env không có trên CI, nên cấp giá trị rỗng để `config` chỉ kiểm cú pháp
+            docker compose -f "$f" --env-file /dev/null config -q
+          done
+
+  migrations:
+    name: Migrations apply on a clean Postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Áp từng migration theo thứ tự
+        run: |
+          for f in database/postgres/migrations/*.sql; do
+            echo "-> $f"
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Seed
+        run: |
+          for f in database/postgres/seed/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Verify
+        run: psql -v ON_ERROR_STOP=1 -q -f database/postgres/verify.sql

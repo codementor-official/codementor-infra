@@ -1,3 +1,40 @@
+-- Schema mà 0026/0028 cần nhưng trước đây chỉ có trong prisma/schema.prisma hoặc do
+-- scripts/migrate-workspace-content.mjs thêm tay, nên DB dựng mới từ migration bị gãy.
+-- Mọi câu dưới đây dùng IF NOT EXISTS: prod đã có sẵn, chạy lại vô hại.
+ALTER TABLE group_exercises ADD COLUMN IF NOT EXISTS publication_status text NOT NULL DEFAULT 'published';
+-- statement-breakpoint
+ALTER TABLE group_exercises ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+-- statement-breakpoint
+ALTER TABLE group_exercises ADD COLUMN IF NOT EXISTS deleted_by uuid;
+-- statement-breakpoint
+ALTER TABLE group_exercises ADD COLUMN IF NOT EXISTS delete_reason text;
+-- statement-breakpoint
+ALTER TABLE group_documents ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+-- statement-breakpoint
+ALTER TABLE group_documents ADD COLUMN IF NOT EXISTS deleted_by uuid;
+-- statement-breakpoint
+ALTER TABLE group_documents ADD COLUMN IF NOT EXISTS delete_reason text;
+-- statement-breakpoint
+DO $$ BEGIN
+  CREATE TYPE join_request_status AS ENUM ('pending','approved','rejected');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- statement-breakpoint
+CREATE TABLE IF NOT EXISTS workspace_join_requests (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id    uuid NOT NULL REFERENCES study_groups(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status      join_request_status NOT NULL DEFAULT 'pending',
+  message     text,
+  reviewed_by uuid REFERENCES users(id),
+  reviewed_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (group_id, user_id)
+);
+-- statement-breakpoint
+CREATE INDEX IF NOT EXISTS idx_workspace_join_requests_group
+  ON workspace_join_requests (group_id, status, created_at DESC);
+-- statement-breakpoint
 -- Notification-owned queues; no business service sends email.
 ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS email_preferences jsonb NOT NULL DEFAULT '{}';
 -- statement-breakpoint

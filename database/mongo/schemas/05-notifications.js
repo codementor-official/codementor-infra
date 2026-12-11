@@ -30,6 +30,9 @@ const schema = {
         "COURSE_PUBLISHED",
         "EXERCISE_PUBLISHED",
         "ROADMAP_PUBLISHED",
+        // An approved revision of a live course/roadmap — only its active learners receive it.
+        "COURSE_UPDATED",
+        "ROADMAP_UPDATED",
         "ARTICLE_PUBLISHED",
         "ADMIN_ANNOUNCEMENT",
         // Vòng duyệt nội dung. Khác năm loại trên ở chỗ người nhận không phải người học:

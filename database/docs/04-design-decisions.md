@@ -124,6 +124,13 @@ not a support ticket.
 one extra write on an action a learner takes a few times an hour; the alternative is an aggregate
 on every page render.
 
+**A roadmap's total is per learner** (`0062`). A course that leaves `published` after the roadmap
+went live stays in `roadmap_courses`, but it only counts for a learner who can still take it — a
+non-dropped enrolment or an unrevoked access grant (`fn_course_visible_to`). Otherwise a new learner
+could never finish the roadmap, because the course page is a 404 for them; learners already on the
+course keep it, so a takedown never lowers anyone's percentage. The learning-service roadmap API
+hides the course with the same rule.
+
 **"Completed" is defined once per level** (`01-domain-model.md §3.1`) rather than being left to
 each caller — lesson = marked complete, exercise = accepted submission, chapter/course = all
 non-optional children complete.

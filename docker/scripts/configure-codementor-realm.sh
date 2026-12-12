@@ -131,11 +131,14 @@ ensure_service_client() {
 
 
 # Google/Facebook OAuth apps. Both providers only ever hand back a confirmed email
-# through their basic `email` scope, so `trustEmail=true` is safe here — it lets
-# Keycloak's stock "first broker login" flow offer to LINK a matching existing
-# account (confirmed by the user re-entering their password) instead of either
-# silently merging or creating a second account. No custom auth flow needed; this
-# is Keycloak's default behavior once the IdP is marked as trusted.
+# through their basic `email` scope, so `trustEmail=true` is safe here.
+#
+# First sign-in through a provider goes through `codementor-first-broker-login`
+# (below), not Keycloak's stock flow. The stock flow stops a learner who already has a
+# password account with the same email on Keycloak's "Account already exists — review
+# profile / add to existing account" page and then asks for that password or an email
+# link; learners read it as an error (2026-12-12). Because the provider's email is
+# trusted, the account is linked automatically instead.
 ensure_identity_provider() {
   local alias="$1"
   local provider_id="$2"
@@ -173,6 +176,28 @@ ensure_identity_provider() {
       -s "config.clientSecret=$client_secret" \
       "${extra[@]}" >/dev/null
   fi
+}
+
+# First broker login without the "account already exists" detour: create the account
+# when the email is new, otherwise link the provider to the existing account with that
+# email. Safe only because both providers are `trustEmail=true` (verified emails).
+first_broker_flow=codementor-first-broker-login
+ensure_first_broker_flow() {
+  if ! kc get authentication/flows -r "$realm" --fields alias --format csv --noquotes | grep -qx "$first_broker_flow"; then
+    kc create authentication/flows -r "$realm" \
+      -s "alias=$first_broker_flow" \
+      -s providerId=basic-flow \
+      -s topLevel=true \
+      -s builtIn=false \
+      -s 'description=Create the account if the email is new, else link it to the existing one' >/dev/null
+    kc create "authentication/flows/$first_broker_flow/executions/execution" -r "$realm" -s provider=idp-create-user-if-unique >/dev/null
+    kc create "authentication/flows/$first_broker_flow/executions/execution" -r "$realm" -s provider=idp-auto-link >/dev/null
+  fi
+  # Either step may finish the flow, so both are ALTERNATIVE (they start as DISABLED).
+  local id
+  for id in $(kc get "authentication/flows/$first_broker_flow/executions" -r "$realm" --fields id --format csv --noquotes); do
+    kc update "authentication/flows/$first_broker_flow/executions" -r "$realm" -b "{\"id\":\"$id\",\"requirement\":\"ALTERNATIVE\"}" >/dev/null
+  done
 }
 
 ensure_audience_mapper() {
@@ -336,8 +361,9 @@ ensure_audience_mapper "$web_bff_client_id"
 # account is signed in to the browser, so logging out and back in as somebody else is
 # impossible without leaving Google entirely. Facebook's OAuth has no equivalent, hence
 # the setting only goes on Google.
-ensure_identity_provider google google GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET config.prompt=select_account
-ensure_identity_provider facebook facebook FACEBOOK_CLIENT_ID FACEBOOK_CLIENT_SECRET
+ensure_first_broker_flow
+ensure_identity_provider google google GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET config.prompt=select_account "firstBrokerLoginFlowAlias=$first_broker_flow"
+ensure_identity_provider facebook facebook FACEBOOK_CLIENT_ID FACEBOOK_CLIENT_SECRET "firstBrokerLoginFlowAlias=$first_broker_flow"
 
 kc add-roles -r "$realm" --uusername service-account-codementor-ai-agent --rolename AI_AGENT >/dev/null 2>&1 || true
 # Self-registration from apps/web: create the account, set its password, grant STUDENT.

@@ -223,7 +223,15 @@ Keycloak is the identity provider for the three frontend applications and the ba
 | Login event logging | `docker/scripts/enable-keycloak-login-events.sh` |
 | Operations guide | [`docker/docs/keycloak.md`](docker/docs/keycloak.md) |
 
-Theme caching is disabled, so a changed theme file takes effect without a restart. Because the
+- **Keycloak's own pages never show.** The `codementor-web` theme's `login/template.ftl` hands every
+  page back to the app: inside the sign-in popup it posts `codementor:auth-error` and closes; outside
+  it redirects to `/login?authError=…`. `codementor` and `codementor-lecturer` inherit from it.
+- **Sign-in is by email only** (`registrationEmailAsUsername`).
+- **Google and Facebook link to an existing account automatically** through the
+  `codementor-first-broker-login` flow, which is safe because both providers use `trustEmail`.
+
+On the production host `/opt/codementor-infra` is a plain file copy, not a git checkout: deploy a
+theme change with `rsync`. Theme caching is disabled, so a changed theme file takes effect without a restart. Because the
 bind mount is resolved by inode, restart the container after a `git pull` that replaces a mounted
 file.
 
